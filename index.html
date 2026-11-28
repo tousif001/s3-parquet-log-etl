@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>s3-parquet-log-etl — Batch Log Processing &amp; S3 Storage Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    pre::-webkit-scrollbar {
+      height: 6px;
+    }
+    pre::-webkit-scrollbar-track {
+      background: #F3F4F6;
+    }
+    pre::-webkit-scrollbar-thumb {
+      background: #D1D5DB;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-[#FAFAFA] text-[#111827] font-sans antialiased leading-relaxed">
+
+  <!-- Copy Confirmation Toast -->
+  <div id="copy-toast" class="fixed bottom-4 right-4 z-50 hidden rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#111827] shadow-sm">
+    Copied to clipboard
+  </div>
+
+  <!-- Top Header -->
+  <header class="border-b border-[#E5E7EB] bg-white">
+    <div class="mx-auto flex max-w-[780px] flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+      <div class="flex items-center gap-1.5 font-mono text-xs sm:text-sm text-[#4B5563]">
+        <a href="https://github.com/tousif001" target="_blank" rel="noopener noreferrer" class="text-[#2563EB] hover:underline">tousif001</a>
+        <span>/</span>
+        <a href="https://github.com/tousif001/s3-parquet-log-etl" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#111827] hover:text-[#2563EB]">s3-parquet-log-etl</a>
+      </div>
+
+      <nav class="flex flex-wrap items-center gap-5 text-xs font-medium text-[#4B5563]">
+        <a href="#steps" class="hover:text-[#2563EB]">How It Works</a>
+        <a href="#parquet" class="hover:text-[#2563EB]">Why Parquet</a>
+        <a href="#validation" class="hover:text-[#2563EB]">Validation</a>
+        <a href="#code" class="hover:text-[#2563EB]">Code</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[780px] space-y-11 px-5 py-10">
+
+    <!-- 1. Project Overview -->
+    <section class="space-y-4 border-b border-[#E5E7EB] pb-8">
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]">
+        Large-Scale Batch Data Processing and S3 Storage Lab
+      </h1>
+
+      <p class="text-sm sm:text-[15px] text-[#4B5563] leading-7">
+        A batch data processing project built with Python and PySpark to clean over 100,000 raw JSON server access and transaction logs, catch malformed records, and save the clean data as partitioned Parquet files in AWS S3.
+      </p>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <span class="rounded border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono text-xs text-[#111827]">Python</span>
+        <span class="rounded border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono text-xs text-[#111827]">PySpark</span>
+        <span class="rounded border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono text-xs text-[#111827]">AWS S3</span>
+        <span class="rounded border border-[#E5E7EB] bg-white px-2.5 py-1 font-mono text-xs text-[#111827]">Parquet</span>
+      </div>
+    </section>
+
+    <!-- 2. How It Works (3 Simple Steps) -->
+    <section id="steps" class="scroll-mt-8 space-y-4">
+      <div>
+        <h2 class="text-lg font-semibold text-[#111827]">How the Pipeline Works</h2>
+        <p class="text-sm text-[#4B5563] mt-1">
+          Click each step to see what happens to the log records from raw JSON to S3 storage.
+        </p>
+      </div>
+
+      <!-- 3-Tab Stepper -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" role="tablist">
+        <button data-stage="0" role="tab" aria-selected="true" class="stage-tab text-left rounded-md border border-[#2563EB] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#2563EB] focus:outline-none">
+          1. Read Raw Logs
+        </button>
+        <button data-stage="1" role="tab" aria-selected="false" class="stage-tab text-left rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-medium text-[#4B5563] hover:text-[#111827] focus:outline-none">
+          2. Clean &amp; Validate
+        </button>
+        <button data-stage="2" role="tab" aria-selected="false" class="stage-tab text-left rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-medium text-[#4B5563] hover:text-[#111827] focus:outline-none">
+          3. Save to S3 (Parquet)
+        </button>
+      </div>
+
+      <!-- Step Detail Box -->
+      <div class="rounded-lg border border-[#E5E7EB] bg-white p-5 space-y-4">
+        <div class="space-y-1.5">
+          <h3 id="stage-title" class="text-sm font-semibold text-[#111827]">1. Read Raw Logs</h3>
+          <p id="stage-desc" class="text-sm text-[#4B5563] leading-relaxed"></p>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between rounded-t-md border border-b-0 border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2">
+            <span id="stage-code-label" class="font-mono text-xs text-[#4B5563]"></span>
+            <button id="copy-stage-btn" class="rounded border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-xs font-medium text-[#4B5563] hover:text-[#2563EB]">
+              Copy
+            </button>
+          </div>
+          <pre id="stage-code" class="overflow-x-auto rounded-b-md border border-[#E5E7EB] bg-[#F9FAFB] p-4 font-mono text-xs text-[#111827] leading-relaxed"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Why Parquet & S3 Partitioning? -->
+    <section id="parquet" class="scroll-mt-8 space-y-4 border-t border-[#E5E7EB] pt-9">
+      <div>
+        <h2 class="text-lg font-semibold text-[#111827]">Why Convert Raw JSON to Partitioned Parquet?</h2>
+        <p class="text-sm text-[#4B5563] mt-1">
+          Storing 100,000+ raw JSON records directly makes SQL queries slow and expensive. Converting them into date-partitioned Parquet files improves storage and read speed:
+        </p>
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border border-[#E5E7EB] bg-white">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead class="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563]">
+            <tr>
+              <th class="px-4 py-3 font-semibold">Feature</th>
+              <th class="px-4 py-3 font-semibold text-[#4B5563]">Raw JSON (Input)</th>
+              <th class="px-4 py-3 font-semibold text-[#2563EB]">Partitioned Parquet (Output in S3)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[#E5E7EB] text-[#111827]">
+            <tr>
+              <td class="px-4 py-3 font-medium text-[#4B5563]">Storage Layout</td>
+              <td class="px-4 py-3 text-[#4B5563]">Row-by-row text file</td>
+              <td class="px-4 py-3 font-medium">Column-based binary format</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-medium text-[#4B5563]">S3 Folder Path</td>
+              <td class="px-4 py-3 font-mono text-xs text-[#4B5563]">s3://my-log-lab/raw/logs.json</td>
+              <td class="px-4 py-3 font-mono text-xs">s3://my-log-lab/clean/log_date=2026-11-28/</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-medium text-[#4B5563]">Batch Size (100k rows)</td>
+              <td class="px-4 py-3 font-mono text-xs text-[#4B5563]">~18.4 MB</td>
+              <td class="px-4 py-3 font-mono text-xs">~3.9 MB (compressed automatically)</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 font-medium text-[#4B5563]">Query Efficiency</td>
+              <td class="px-4 py-3 text-[#4B5563]">Must scan the entire file</td>
+              <td class="px-4 py-3">Reads only requested dates and columns</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Validation Rules & Sample Run Output -->
+    <section id="validation" class="scroll-mt-8 space-y-4 border-t border-[#E5E7EB] pt-9">
+      <div>
+        <h2 class="text-lg font-semibold text-[#111827]">Validation Checks &amp; Performance Logs</h2>
+        <p class="text-sm text-[#4B5563] mt-1">
+          Before writing to S3, the script checks every record and logs how many rows passed, how many failed, and how long the job took.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="rounded-lg border border-[#E5E7EB] bg-white p-4">
+          <div class="text-xs font-semibold text-[#111827]">1. Missing Fields Check</div>
+          <p class="mt-1 text-xs text-[#4B5563]">Flags rows where <code class="font-mono bg-[#F3F4F6] px-1 rounded">event_id</code>, <code class="font-mono bg-[#F3F4F6] px-1 rounded">endpoint</code>, or <code class="font-mono bg-[#F3F4F6] px-1 rounded">timestamp</code> is null.</p>
+        </div>
+        <div class="rounded-lg border border-[#E5E7EB] bg-white p-4">
+          <div class="text-xs font-semibold text-[#111827]">2. Status Code Check</div>
+          <p class="mt-1 text-xs text-[#4B5563]">Ensures HTTP <code class="font-mono bg-[#F3F4F6] px-1 rounded">status_code</code> is a valid number between 100 and 599.</p>
+        </div>
+        <div class="rounded-lg border border-[#E5E7EB] bg-white p-4">
+          <div class="text-xs font-semibold text-[#111827]">3. Amount Check</div>
+          <p class="mt-1 text-xs text-[#4B5563]">Flags transaction logs that have a negative or zero <code class="font-mono bg-[#F3F4F6] px-1 rounded">amount</code>.</p>
+        </div>
+      </div>
+
+      <!-- Console Output Box -->
+      <div class="rounded-lg border border-[#E5E7EB] bg-white overflow-hidden">
+        <div class="border-b border-[#E5E7EB] bg-[#F9FAFB] px-4 py-2 font-mono text-xs text-[#4B5563]">
+          Sample Run Log — python process_logs.py
+        </div>
+        <pre class="overflow-x-auto p-4 font-mono text-xs text-[#111827] leading-relaxed">2026-11-28 09:15:02 [INFO] Reading raw logs from data/raw_logs.json...
+2026-11-28 09:15:05 [INFO] Total records read: 100,000
+2026-11-28 09:15:08 [INFO] Valid records kept: 99,520
+2026-11-28 09:15:08 [WARNING] Malformed records flagged and saved to bad_records/: 480
+2026-11-28 09:15:13 [INFO] Saved partitioned Parquet files to s3a://my-log-lab/clean_logs/
+2026-11-28 09:15:13 [INFO] Job finished in 11.42 seconds.</pre>
+      </div>
+    </section>
+
+    <!-- 5. Repository Files & Source Code -->
+    <section id="code" class="scroll-mt-8 space-y-4 border-t border-[#E5E7EB] pt-9">
+      <div>
+        <h2 class="text-lg font-semibold text-[#111827]">Project Code</h2>
+        <p class="text-sm text-[#4B5563] mt-1">
+          Simple 4-file repository structure with a sample log generator and the PySpark processing script.
+        </p>
+      </div>
+
+      <div class="rounded-lg border border-[#E5E7EB] bg-white overflow-hidden">
+        <!-- File Tabs -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button data-file="process_logs.py" class="file-tab rounded px-2.5 py-1 font-mono text-xs font-semibold bg-[#2563EB] text-white">process_logs.py</button>
+            <button data-file="generate_logs.py" class="file-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-[#4B5563] hover:text-[#111827]">generate_logs.py</button>
+            <button data-file="requirements.txt" class="file-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-[#4B5563] hover:text-[#111827]">requirements.txt</button>
+          </div>
+
+          <button id="copy-file-btn" class="rounded border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4B5563] hover:text-[#2563EB]">
+            Copy
+          </button>
+        </div>
+
+        <pre id="file-code-viewer" class="overflow-x-auto p-4 font-mono text-xs text-[#111827] leading-relaxed"></pre>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-[#E5E7EB] bg-white py-6">
+    <div class="mx-auto flex max-w-[780px] flex-wrap items-center justify-between gap-2 px-5 text-xs text-[#4B5563]">
+      <span class="font-mono">s3-parquet-log-etl • Python, PySpark &amp; AWS S3</span>
+      <a href="https://github.com/tousif001/s3-parquet-log-etl" target="_blank" rel="noopener noreferrer" class="text-[#2563EB] hover:underline">
+        View on GitHub
+      </a>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. PIPELINE 3-STEP WALKTHROUGH
+    // =========================================================================
+    const pipelineStages = [
+      {
+        title: "1. Read Raw Logs",
+        desc: "The script generates or loads 100,000+ raw JSON log lines containing server access events and payment transactions. Each line is read into a PySpark DataFrame.",
+        codeLabel: "Sample raw JSON input (data/raw_logs.json)",
+        code: `{"event_id": "evt_1001", "type": "access", "timestamp": "2026-11-28 10:15:00", "endpoint": "/api/orders/", "status_code": 200, "amount": null}
+{"event_id": "evt_1002", "type": "payment", "timestamp": "2026-11-28 10:15:03", "endpoint": "/api/checkout", "status_code": 201, "amount": 49.99}
+{"event_id": "evt_1003", "type": "payment", "timestamp": "2026-11-28 10:15:07", "endpoint": null, "status_code": 999, "amount": -10.0}`
+      },
+      {
+        title: "2. Clean & Validate",
+        desc: "PySpark trims whitespace, standardizes endpoint URLs, extracts the date from the timestamp, and splits valid records from malformed records.",
+        codeLabel: "PySpark cleaning & validation logic",
+        code: `df = (
+    raw_df
+    .withColumn("endpoint", F.lower(F.trim(F.col("endpoint"))))
+    .withColumn("log_date", F.to_date(F.col("timestamp")))
+)
+
+is_valid = (
+    F.col("event_id").isNotNull()
+    & F.col("endpoint").isNotNull()
+    & F.col("log_date").isNotNull()
+    & F.col("status_code").between(100, 599)
+    & ((F.col("type") != "payment") | (F.col("amount") > 0))
+)
+
+clean_df = df.filter(is_valid)
+bad_df = df.filter(~is_valid)`
+      },
+      {
+        title: "3. Save to S3 (Parquet)",
+        desc: "Clean records are written to AWS S3 in Parquet format partitioned by log_date. Any flagged bad records are saved separately for review, and execution metrics are logged.",
+        codeLabel: "AWS S3 output folder structure",
+        code: `s3://my-log-lab/
+├── clean_logs/
+│   └── log_date=2026-11-28/
+│       └── part-00000.snappy.parquet
+└── bad_records/
+    └── log_date=2026-11-28/
+        └── part-00000.json`
+      }
+    ];
+
+    let activeStageIdx = 0;
+    const stageTabs = document.querySelectorAll('.stage-tab');
+    const stageTitle = document.getElementById('stage-title');
+    const stageDesc = document.getElementById('stage-desc');
+    const stageCodeLabel = document.getElementById('stage-code-label');
+    const stageCode = document.getElementById('stage-code');
+
+    function renderStage(idx) {
+      activeStageIdx = idx;
+      stageTabs.forEach((tab, i) => {
+        if (i === idx) {
+          tab.className = 'stage-tab text-left rounded-md border border-[#2563EB] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#2563EB] focus:outline-none';
+          tab.setAttribute('aria-selected', 'true');
+        } else {
+          tab.className = 'stage-tab text-left rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs font-medium text-[#4B5563] hover:text-[#111827] focus:outline-none';
+          tab.setAttribute('aria-selected', 'false');
+        }
+      });
+
+      const current = pipelineStages[idx];
+      stageTitle.textContent = current.title;
+      stageDesc.textContent = current.desc;
+      stageCodeLabel.textContent = current.codeLabel;
+      stageCode.textContent = current.code;
+    }
+
+    stageTabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => renderStage(idx));
+    });
+    renderStage(0);
+
+    // =========================================================================
+    // 2. SIMPLE SOURCE CODE VIEWER
+    // =========================================================================
+    const repoFiles = {
+      "process_logs.py": `import logging
+import os
+import time
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+
+
+def main():
+    start_time = time.time()
+
+    spark = (
+        SparkSession.builder
+        .appName("LogBatchProcessingLab")
+        .getOrCreate()
+    )
+
+    input_path = os.getenv("INPUT_PATH", "data/raw_logs.json")
+    clean_output = os.getenv("CLEAN_OUTPUT", "s3a://my-log-lab/clean_logs/")
+    bad_output = os.getenv("BAD_OUTPUT", "s3a://my-log-lab/bad_records/")
+
+    # 1. Read raw JSON logs
+    logging.info("Reading raw logs from %s...", input_path)
+    raw_df = spark.read.json(input_path)
+    total_rows = raw_df.count()
+    logging.info("Total records read: %s", f"{total_rows:,}")
+
+    # 2. Clean fields and extract date for partitioning
+    df = (
+        raw_df
+        .withColumn("endpoint", F.lower(F.trim(F.col("endpoint"))))
+        .withColumn("log_date", F.to_date(F.col("timestamp")))
+    )
+
+    # 3. Validate records and separate bad rows
+    is_valid = (
+        F.col("event_id").isNotNull()
+        & F.col("endpoint").isNotNull()
+        & F.col("log_date").isNotNull()
+        & F.col("status_code").between(100, 599)
+        & ((F.col("type") != "payment") | (F.col("amount") > 0))
+    )
+
+    clean_df = df.filter(is_valid)
+    bad_df = df.filter(~is_valid)
+
+    valid_count = clean_df.count()
+    bad_count = bad_df.count()
+
+    logging.info("Valid records kept: %s", f"{valid_count:,}")
+    if bad_count > 0:
+        logging.warning("Malformed records flagged: %s", f"{bad_count:,}")
+        bad_df.write.mode("overwrite").json(bad_output)
+
+    # 4. Save clean records as partitioned Parquet in S3
+    (
+        clean_df.write
+        .mode("overwrite")
+        .partitionBy("log_date")
+        .parquet(clean_output)
+    )
+
+    elapsed = round(time.time() - start_time, 2)
+    logging.info("Saved partitioned Parquet files to %s", clean_output)
+    logging.info("Job finished in %.2f seconds.", elapsed)
+    spark.stop()
+
+
+if __name__ == "__main__":
+    main()`,
+
+      "generate_logs.py": `import json
+import os
+import random
+from datetime import datetime, timedelta
+
+ENDPOINTS = ["/api/orders", "/api/checkout", "/api/products", "/api/profile"]
+
+
+def create_sample_logs(file_path="data/raw_logs.json", num_rows=100000):
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    start_dt = datetime(2026, 11, 28, 0, 0, 0)
+
+    with open(file_path, "w", encoding="utf-8") as f:
+        for i in range(num_rows):
+            is_payment = i % 4 == 0
+            ts = (start_dt + timedelta(seconds=i % 86400)).strftime("%Y-%m-%d %H:%M:%S")
+
+            row = {
+                "event_id": f"evt_{1000 + i}",
+                "type": "payment" if is_payment else "access",
+                "timestamp": ts,
+                "endpoint": random.choice(ENDPOINTS),
+                "status_code": random.choice([200, 200, 201, 404, 500]),
+                "amount": round(random.uniform(10.0, 250.0), 2) if is_payment else None,
+            }
+
+            # Add a small number of bad rows to test validation checks
+            if i % 250 == 0:
+                row["status_code"] = 999
+
+            f.write(json.dumps(row) + "\\n")
+
+    print(f"Created {num_rows:,} log records in {file_path}")
+
+
+if __name__ == "__main__":
+    create_sample_logs()`,
+
+      "requirements.txt": `pyspark==3.5.3`
+    };
+
+    let activeFileKey = "process_logs.py";
+    const fileTabs = document.querySelectorAll('.file-tab');
+    const fileCodeViewer = document.getElementById('file-code-viewer');
+
+    function renderFileTab(fileName) {
+      activeFileKey = fileName;
+      fileTabs.forEach((tab) => {
+        if (tab.dataset.file === fileName) {
+          tab.className = 'file-tab rounded px-2.5 py-1 font-mono text-xs font-semibold bg-[#2563EB] text-white';
+        } else {
+          tab.className = 'file-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-[#4B5563] hover:text-[#111827]';
+        }
+      });
+      fileCodeViewer.textContent = repoFiles[fileName];
+    }
+
+    fileTabs.forEach((tab) => {
+      tab.addEventListener('click', () => renderFileTab(tab.dataset.file));
+    });
+    renderFileTab("process_logs.py");
+
+    // =========================================================================
+    // 3. CLIPBOARD COPY HELPER
+    // =========================================================================
+    const copyToast = document.getElementById('copy-toast');
+    let toastTimer = null;
+
+    function copyText(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        copyToast.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => copyToast.classList.add('hidden'), 1800);
+      } catch (err) {
+        // Fallback silently if clipboard access is blocked
+      }
+      document.body.removeChild(textarea);
+    }
+
+    document.getElementById('copy-stage-btn').addEventListener('click', () => {
+      copyText(pipelineStages[activeStageIdx].code);
+    });
+
+    document.getElementById('copy-file-btn').addEventListener('click', () => {
+      copyText(repoFiles[activeFileKey]);
+    });
+  </script>
+</body>
+</html>

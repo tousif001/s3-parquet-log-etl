@@ -1,0 +1,22 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.venv/
+venv/
+ENV/
+
+# Data and logs
+data/
+*.log
+metastore_db/
+derby.log
+.spark-staging/
+
+# IDE configs
+.vscode/
+.idea/
+*.swp
+*.swo
